@@ -1,34 +1,25 @@
 <resources>
     <style name="Theme.UKTube" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="android:windowBackground">@color/bg_oled</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/yt_bg</item>
+        <item name="android:statusBarColor">@color/yt_bg</item>
+        <item name="android:navigationBarColor">@color/yt_bg</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
-        <item name="colorPrimary">@color/ai_indigo</item>
-        <item name="colorSecondary">@color/brand_red</item>
-        <item name="colorSurface">@color/bg_surface</item>
-        <item name="colorControlHighlight">@color/ripple_light</item>
-        <item name="bottomSheetDialogTheme">@style/Theme.UKTube.BottomSheet</item>
+        <item name="colorPrimary">@color/yt_google_blue</item>
+        <item name="colorSecondary">@color/yt_red</item>
+        <item name="colorSurface">@color/yt_surface</item>
+        <item name="colorControlHighlight">@color/yt_ripple</item>
+        <item name="bottomSheetDialogTheme">@style/Theme.UKTube.Sheet</item>
     </style>
 
-    <style name="Theme.UKTube.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
-        <item name="bottomSheetStyle">@style/Widget.UKTube.BottomSheet</item>
+    <style name="Theme.UKTube.Sheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.UKTube.Sheet</item>
         <item name="android:windowIsFloating">false</item>
         <item name="android:windowSoftInputMode">adjustResize</item>
-        <item name="android:navigationBarColor">@color/bg_sheet</item>
+        <item name="android:navigationBarColor">@color/yt_surface</item>
     </style>
 
-    <style name="Widget.UKTube.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
-        <item name="android:background">@drawable/bg_bottom_sheet</item>
-        <item name="shapeAppearanceOverlay">@style/Shape.UKTube.Sheet</item>
-    </style>
-
-    <style name="Shape.UKTube.Sheet" parent="">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSizeTopLeft">28dp</item>
-        <item name="cornerSizeTopRight">28dp</item>
-        <item name="cornerSizeBottomLeft">0dp</item>
-        <item name="cornerSizeBottomRight">0dp</item>
+    <style name="Widget.UKTube.Sheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="android:background">@drawable/yt_sheet_bg</item>
     </style>
 </resources>

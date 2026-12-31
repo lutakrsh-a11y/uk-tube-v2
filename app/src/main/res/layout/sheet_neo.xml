@@ -2,43 +2,34 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_bottom_sheet"
+    android:background="@drawable/yt_sheet_bg"
     android:orientation="vertical"
-    android:paddingTop="12dp"
-    android:paddingBottom="18dp">
+    android:paddingTop="10dp"
+    android:paddingBottom="16dp">
 
     <View
-        android:layout_width="42dp"
-        android:layout_height="5dp"
+        android:layout_width="40dp"
+        android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
-        android:background="@drawable/bg_sheet_handle" />
+        android:background="@drawable/yt_handle" />
 
-    <!-- Header -->
+    <!-- Authentic YouTube Ask Gemini / UK AI (Neo) Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="18dp">
+        android:paddingHorizontal="16dp">
 
-        <FrameLayout
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="@drawable/bg_chip_blue">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:text="UK"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-        </FrameLayout>
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:contentDescription="Gemini"
+            android:src="@drawable/ic_gemini" />
 
         <LinearLayout
-            android:id="@+id/aiBadgeTap"
+            android:id="@+id/neoBadgeTap"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
@@ -48,31 +39,31 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="UK-AI"
-                android:textColor="@color/text_primary"
+                android:text="UK AI"
+                android:textColor="@color/yt_text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="1.2 Neon • Class 12 Study Assistant"
-                android:textColor="@color/ai_cyan"
+                android:text="@string/neo_subtitle"
+                android:textColor="@color/yt_gemini_mid"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <TextView
-            android:id="@+id/btnAiClear"
+            android:id="@+id/btnNeoClear"
             android:layout_width="wrap_content"
             android:layout_height="32dp"
-            android:background="@drawable/bg_action_pill"
+            android:background="@drawable/yt_pill_bg"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
             android:paddingHorizontal="12dp"
             android:text="New"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/yt_text_primary"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -81,70 +72,67 @@
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="12dp"
-        android:background="#12FFFFFF" />
+        android:background="@color/yt_divider" />
 
-    <!-- Chat Scroll -->
     <ScrollView
-        android:id="@+id/aiScroll"
+        android:id="@+id/neoScroll"
         android:layout_width="match_parent"
-        android:layout_height="330dp"
+        android:layout_height="320dp"
         android:clipToPadding="false"
-        android:paddingHorizontal="16dp"
+        android:paddingHorizontal="14dp"
         android:paddingVertical="12dp">
 
         <LinearLayout
-            android:id="@+id/aiMessagesContainer"
+            android:id="@+id/neoMessages"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />
     </ScrollView>
 
-    <!-- Quick Prompt Chips -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:clipToPadding="false"
-        android:paddingHorizontal="16dp"
+        android:paddingHorizontal="14dp"
         android:paddingBottom="10dp"
         android:scrollbars="none">
 
         <LinearLayout
-            android:id="@+id/aiQuickPrompts"
+            android:id="@+id/neoPrompts"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
-    <!-- Input Row -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp">
+        android:paddingHorizontal="14dp">
 
         <EditText
-            android:id="@+id/aiInput"
+            android:id="@+id/neoInput"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:background="@drawable/bg_pill_input"
-            android:hint="Ask a doubt, formula, or MCQ…"
+            android:background="@drawable/yt_search_bg"
+            android:hint="Ask UK AI Neo about this video…"
             android:inputType="textMultiLine|textCapSentences"
             android:maxLines="4"
-            android:minHeight="46dp"
+            android:minHeight="44dp"
             android:paddingHorizontal="16dp"
             android:paddingVertical="10dp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_muted"
+            android:textColor="@color/yt_text_primary"
+            android:textColorHint="@color/yt_text_secondary"
             android:textSize="14sp" />
 
         <ImageButton
-            android:id="@+id/btnAiSend"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:id="@+id/btnNeoSend"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:layout_marginStart="8dp"
-            android:background="@drawable/bg_send_circle"
+            android:background="@drawable/yt_btn_blue"
             android:contentDescription="Send"
             android:src="@drawable/ic_send" />
     </LinearLayout>

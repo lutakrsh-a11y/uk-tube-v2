@@ -2,28 +2,27 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_bottom_sheet"
+    android:background="@drawable/yt_sheet_bg"
     android:orientation="vertical"
-    android:paddingHorizontal="20dp"
-    android:paddingTop="12dp"
-    android:paddingBottom="28dp">
+    android:paddingHorizontal="18dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="26dp">
 
     <View
-        android:layout_width="42dp"
-        android:layout_height="5dp"
+        android:layout_width="40dp"
+        android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
-        android:background="@drawable/bg_sheet_handle" />
+        android:background="@drawable/yt_handle" />
 
     <TextView
         android:id="@+id/sheetTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:layout_marginBottom="12dp"
-        android:letterSpacing="-0.02"
-        android:text="Select Option"
-        android:textColor="@color/text_primary"
-        android:textSize="18sp"
+        android:layout_marginTop="14dp"
+        android:layout_marginBottom="10dp"
+        android:text="Select"
+        android:textColor="@color/yt_text_primary"
+        android:textSize="17sp"
         android:textStyle="bold" />
 
     <LinearLayout

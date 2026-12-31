@@ -45,16 +45,15 @@ class VideoAdapter(
         val item = getItem(position)
         holder.bind(item)
 
-        // Silky staggered entrance animation on fresh cards
-        if (position > lastAnimatedPos && position < 10) {
+        if (position > lastAnimatedPos && position < 8) {
             holder.itemView.alpha = 0f
-            holder.itemView.translationY = 44f
+            holder.itemView.translationY = 26f
             holder.itemView.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setDuration(320L)
-                .setStartDelay((position * 38L).coerceAtMost(220L))
-                .setInterpolator(DecelerateInterpolator(2.2f))
+                .setDuration(240L)
+                .setStartDelay((position * 28L).coerceAtMost(140L))
+                .setInterpolator(DecelerateInterpolator(2f))
                 .start()
             lastAnimatedPos = position
         } else {
@@ -82,7 +81,6 @@ class VideoAdapter(
                 }
             }
 
-            // Deterministic vibrant avatar badge per channel
             val initial = item.channel.trim().firstOrNull()?.uppercaseChar() ?: 'U'
             b.channelAvatar.text = initial.toString()
             b.channelAvatar.background = GradientDrawable().apply {
@@ -93,7 +91,6 @@ class VideoAdapter(
             b.duration.text = formatDuration(item.durationSec)
             b.duration.visibility = if (item.durationSec > 0) View.VISIBLE else View.GONE
 
-            // Resume progress bar for native watch history
             val pct = item.progressPercent
             if (showHistoryControls && pct > 0) {
                 b.watchProgress.visibility = View.VISIBLE
@@ -102,14 +99,13 @@ class VideoAdapter(
                 b.watchProgress.visibility = View.GONE
             }
 
-            // Remove button shown on History tab
             if (showHistoryControls && onRemove != null) {
                 b.btnRemoveItem.visibility = View.VISIBLE
                 b.btnRemoveItem.setOnClickListener {
                     b.root.animate()
                         .alpha(0f)
-                        .translationX(-80f)
-                        .setDuration(180L)
+                        .translationX(-70f)
+                        .setDuration(170L)
                         .withEndAction { onRemove.invoke(item) }
                         .start()
                 }
@@ -119,20 +115,13 @@ class VideoAdapter(
             }
 
             b.thumb.load(item.thumbnailUrl) {
-                crossfade(180)
+                crossfade(160)
             }
 
-            // Tactile spring press-to-scale + finger-down stream prefetch
-            b.root.setOnTouchListener { v, ev ->
-                when (ev.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        onPrefetch(item)
-                        v.animate().scaleX(0.972f).scaleY(0.972f).setDuration(90L).start()
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(160L)
-                            .setInterpolator(DecelerateInterpolator()).start()
-                    }
+            // Finger-down prefetch for instant crisp playback
+            b.root.setOnTouchListener { _, ev ->
+                if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                    onPrefetch(item)
                 }
                 false
             }
@@ -141,20 +130,17 @@ class VideoAdapter(
     }
 
     companion object {
-        private val AVATAR_PALETTE = intArrayOf(
-            Color.parseColor("#635BFF"),
-            Color.parseColor("#0A84FF"),
-            Color.parseColor("#FF2D55"),
-            Color.parseColor("#FF9F0A"),
-            Color.parseColor("#30D158"),
-            Color.parseColor("#BF5AF2"),
-            Color.parseColor("#00C7BE")
+        private val PALETTE = intArrayOf(
+            Color.parseColor("#E53935"),
+            Color.parseColor("#1E88E5"),
+            Color.parseColor("#8E24AA"),
+            Color.parseColor("#00897B"),
+            Color.parseColor("#F4511E"),
+            Color.parseColor("#3949AB"),
+            Color.parseColor("#43A047")
         )
 
-        fun avatarColor(name: String): Int {
-            val h = abs(name.hashCode())
-            return AVATAR_PALETTE[h % AVATAR_PALETTE.size]
-        }
+        fun avatarColor(name: String): Int = PALETTE[abs(name.hashCode()) % PALETTE.size]
 
         fun formatDuration(sec: Long): String {
             if (sec <= 0) return ""
@@ -173,22 +159,19 @@ class VideoAdapter(
         }
 
         fun relativeTime(tsMs: Long): String {
-            val diffSec = ((System.currentTimeMillis() - tsMs) / 1000L).coerceAtLeast(0L)
+            val d = ((System.currentTimeMillis() - tsMs) / 1000L).coerceAtLeast(0L)
             return when {
-                diffSec < 60 -> "Just now"
-                diffSec < 3600 -> "${diffSec / 60}m ago"
-                diffSec < 86400 -> "${diffSec / 3600}h ago"
-                diffSec < 604800 -> "${diffSec / 86400}d ago"
-                else -> "${diffSec / 604800}w ago"
+                d < 60 -> "Just now"
+                d < 3600 -> "${d / 60}m ago"
+                d < 86400 -> "${d / 3600}h ago"
+                d < 604800 -> "${d / 86400}d ago"
+                else -> "${d / 604800}w ago"
             }
         }
 
         private val DIFF = object : DiffUtil.ItemCallback<VideoCard>() {
-            override fun areItemsTheSame(oldItem: VideoCard, newItem: VideoCard): Boolean =
-                oldItem.videoId == newItem.videoId
-
-            override fun areContentsTheSame(oldItem: VideoCard, newItem: VideoCard): Boolean =
-                oldItem == newItem
+            override fun areItemsTheSame(a: VideoCard, b: VideoCard): Boolean = a.videoId == b.videoId
+            override fun areContentsTheSame(a: VideoCard, b: VideoCard): Boolean = a == b
         }
     }
 }

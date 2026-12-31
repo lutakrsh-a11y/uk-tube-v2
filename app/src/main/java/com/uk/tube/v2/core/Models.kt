@@ -137,6 +137,27 @@ object LocalStore {
         writeList(context, KEY_HISTORY, emptyList())
     }
 
+    fun getProfile(context: Context): Pair<String, String>? {
+        val sp = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val name = sp.getString("profile_name", "")?.trim().orEmpty()
+        val email = sp.getString("profile_email", "")?.trim().orEmpty()
+        return if (name.isNotEmpty() || email.isNotEmpty()) name to email else null
+    }
+
+    fun saveProfile(context: Context, name: String, email: String) {
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            .putString("profile_name", name.trim())
+            .putString("profile_email", email.trim())
+            .apply()
+    }
+
+    fun clearProfile(context: Context) {
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            .remove("profile_name")
+            .remove("profile_email")
+            .apply()
+    }
+
     private fun readList(context: Context, key: String): List<VideoCard> {
         val raw = context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(key, "[]") ?: "[]"
         return try {

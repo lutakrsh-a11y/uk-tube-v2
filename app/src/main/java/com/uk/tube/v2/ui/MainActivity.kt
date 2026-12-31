@@ -37,7 +37,6 @@ import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -83,30 +82,28 @@ class MainActivity : AppCompatActivity() {
 
     private var activeStream: ResolvedStream? = null
     private var activeSegments: List<SponsorSegment> = emptyList()
-    private var lastDislikes: Long? = null
     private var lastSbSkipKey: String = ""
     private var currentSpeed: Float = 1.0f
     private var isFullscreen: Boolean = false
     private var currentTab: Int = TAB_HOME
-    private var activeChipLabel: String = "Physics"
-    private var lastSearchResults: List<VideoCard> = emptyList()
+    private var activeChipLabel: String = "All"
+    private var lastFeedItems: List<VideoCard> = emptyList()
 
     private var searchJob: Job? = null
     private var openJob: Job? = null
     private var shimmerAnim: ObjectAnimator? = null
     private var audioBreathAnim: ObjectAnimator? = null
 
-    private val aiMessages = mutableListOf<AiChatMessage>()
+    private val neoMessages = mutableListOf<AiChatMessage>()
     private val uiHandler = Handler(Looper.getMainLooper())
     private var lastProgressSaveMs = 0L
 
-    private val periodicTicker = object : Runnable {
+    private val ticker = object : Runnable {
         override fun run() {
             val p = UkPlayerEngine.player()
             val s = activeStream
             if (p != null && p.isPlaying && s != null) {
                 val pos = p.currentPosition
-                // SponsorBlock auto-skip
                 if (activeSegments.isNotEmpty()) {
                     for ((idx, seg) in activeSegments.withIndex()) {
                         if (pos in seg.startMs until (seg.endMs - 400L)) {
@@ -120,26 +117,26 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
-                // Save native local resume position every 5s
                 val now = System.currentTimeMillis()
                 if (now - lastProgressSaveMs >= 5000L) {
                     lastProgressSaveMs = now
-                    val durSec = if (p.duration > 0) p.duration / 1000L else s.durationSec
-                    LocalStore.updateHistoryProgress(this@MainActivity, s.videoId, pos / 1000L, durSec)
+                    val dur = if (p.duration > 0) p.duration / 1000L else s.durationSec
+                    LocalStore.updateHistoryProgress(this@MainActivity, s.videoId, pos / 1000L, dur)
                 }
             }
             uiHandler.postDelayed(this, 1000L)
         }
     }
 
-    private val subjectChips = listOf(
+    private val categoryChips = listOf(
+        "All" to "class 12 physics chemistry maths ncert one shot",
         "Physics" to "class 12 physics one shot ncert",
         "Chemistry" to "class 12 chemistry one shot ncert",
         "Maths" to "class 12 maths ncert solutions",
         "English" to "class 12 english grammar rbse",
         "Hindi" to "class 12 hindi vyakaran rbse",
         "JEE PYQ" to "jee main physics numericals pyq",
-        "Saved ♥" to "__SAVED__"
+        "Saved" to "__SAVED__"
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -148,16 +145,16 @@ class MainActivity : AppCompatActivity() {
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
 
-        applyEdgeToEdgeInsets()
-        styleBrandGradient()
+        applyInsets()
+        applyPremiumGradient()
+        refreshAccountBadge()
         setupAdapters()
-        setupSubjectChips()
+        setupChips()
         setupPlayer()
         setupGestures()
         setupClicks()
         setupBackNavigation()
 
-        // Connect MediaSessionService for background screen-off audio
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
         future.addListener({
@@ -165,34 +162,27 @@ class MainActivity : AppCompatActivity() {
         }, mainExecutor)
 
         handleIncomingIntent(intent)
-        uiHandler.post(periodicTicker)
+        uiHandler.post(ticker)
 
-        // Show subtle initial Physics study feed immediately on first launch if no intent
         if (intent?.action != Intent.ACTION_VIEW && intent?.action != Intent.ACTION_SEND) {
-            selectChip("Physics", triggerSearch = true)
+            selectChip("All", triggerSearch = true)
         }
     }
 
-    private fun applyEdgeToEdgeInsets() {
-        val baseDockMargin = dp(18)
+    private fun applyInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(b.rootLayout) { _, insets ->
             val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            b.topHeader.setPadding(0, sys.top + dp(4), 0, 0)
+            b.topHeader.setPadding(0, sys.top, 0, 0)
+            b.bottomNav.setPadding(0, 0, 0, sys.bottom)
             b.playerFrameWrap.setPadding(0, if (isFullscreen) 0 else sys.top, 0, 0)
-            (b.floatingDock.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-                lp.bottomMargin = sys.bottom + baseDockMargin
-                b.floatingDock.layoutParams = lp
-            }
-            b.videoList.setPadding(0, dp(12), 0, sys.bottom + dp(104))
             insets
         }
     }
 
-    private fun styleBrandGradient() {
-        // Color-graded PREMIUM micro-label (gold -> amber -> rose pink)
-        b.brandSub.post {
-            val w = b.brandSub.paint.measureText(b.brandSub.text.toString()).coerceAtLeast(1f)
-            b.brandSub.paint.shader = LinearGradient(
+    private fun applyPremiumGradient() {
+        b.brandPremium.post {
+            val w = b.brandPremium.paint.measureText(b.brandPremium.text.toString()).coerceAtLeast(1f)
+            b.brandPremium.paint.shader = LinearGradient(
                 0f, 0f, w, 0f,
                 intArrayOf(
                     Color.parseColor("#FFD60A"),
@@ -202,7 +192,20 @@ class MainActivity : AppCompatActivity() {
                 null,
                 Shader.TileMode.CLAMP
             )
-            b.brandSub.invalidate()
+            b.brandPremium.invalidate()
+        }
+    }
+
+    private fun refreshAccountBadge() {
+        val profile = LocalStore.getProfile(this)
+        if (profile != null) {
+            val initial = (profile.first.ifEmpty { profile.second }).firstOrNull()?.uppercaseChar() ?: 'U'
+            b.accountIcon.visibility = View.GONE
+            b.accountInitial.visibility = View.VISIBLE
+            b.accountInitial.text = initial.toString()
+        } else {
+            b.accountIcon.visibility = View.VISIBLE
+            b.accountInitial.visibility = View.GONE
         }
     }
 
@@ -216,7 +219,7 @@ class MainActivity : AppCompatActivity() {
             },
             onRemove = { card ->
                 LocalStore.removeHistoryItem(this, card.videoId)
-                refreshHistoryList()
+                refreshHistory()
                 toast("Removed from history")
             }
         )
@@ -235,24 +238,22 @@ class MainActivity : AppCompatActivity() {
         b.relatedList.adapter = relatedAdapter
     }
 
-    private fun setupSubjectChips() {
+    private fun setupChips() {
         b.chipsRow.removeAllViews()
-        for ((label, query) in subjectChips) {
+        for ((label, query) in categoryChips) {
             val chip = TextView(this).apply {
                 text = label
-                textSize = 12.5f
+                textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 tag = label
-                setPadding(dp(16), dp(0), dp(16), dp(0))
-                val lp = LinearLayout.LayoutParams(
+                setPadding(dp(12), 0, dp(12), 0)
+                layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    dp(34)
+                    dp(32)
                 ).apply { marginEnd = dp(8) }
-                layoutParams = lp
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    bounceView(it)
                     if (query == "__SAVED__") {
                         activeChipLabel = label
                         updateChipStyles()
@@ -270,18 +271,18 @@ class MainActivity : AppCompatActivity() {
     private fun selectChip(label: String, triggerSearch: Boolean) {
         activeChipLabel = label
         updateChipStyles()
-        val query = subjectChips.firstOrNull { it.first == label }?.second ?: return
+        val query = categoryChips.firstOrNull { it.first == label }?.second ?: return
         if (query != "__SAVED__" && triggerSearch) {
-            runSearch(query, showInBox = false)
+            runSearch(query, closeSearchBar = false)
         }
     }
 
     private fun updateChipStyles() {
         for (i in 0 until b.chipsRow.childCount) {
             val tv = b.chipsRow.getChildAt(i) as? TextView ?: continue
-            val selected = tv.tag == activeChipLabel
-            tv.setBackgroundResource(if (selected) R.drawable.bg_subject_chip_selected else R.drawable.bg_subject_chip)
-            tv.setTextColor(if (selected) Color.parseColor("#0A0A10") else Color.parseColor("#E6E6F2"))
+            val sel = tv.tag == activeChipLabel
+            tv.setBackgroundResource(if (sel) R.drawable.yt_chip_selected else R.drawable.yt_chip_idle)
+            tv.setTextColor(if (sel) Color.parseColor("#0F0F0F") else Color.parseColor("#F1F1F1"))
         }
     }
 
@@ -296,7 +297,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPlayerError(error: PlaybackException) {
                 val s = activeStream ?: return
-                toast("Reconnecting stream…")
+                toast("Reconnecting…")
                 openVideoByUrl(s.url, forceRefresh = true)
             }
         })
@@ -304,28 +305,24 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupGestures() {
         val audioMgr = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        var gestureStartY = 0f
-        var isVerticalDrag = false
-        var dragSideLeft = true
+        var startY = 0f
+        var dragging = false
+        var leftSide = true
         var startVol = 0
         var startBright = 0.5f
 
         val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                if (b.playerView.isControllerFullyVisible) {
-                    b.playerView.hideController()
-                } else {
-                    b.playerView.showController()
-                }
+                if (b.playerView.isControllerFullyVisible) b.playerView.hideController()
+                else b.playerView.showController()
                 return true
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                val w = b.gestureLayer.width.coerceAtLeast(1)
-                val forward = e.x > w * 0.5f
+                val forward = e.x > b.gestureLayer.width.coerceAtLeast(1) * 0.5f
                 UkPlayerEngine.seekBy(if (forward) 10_000L else -10_000L)
                 b.gestureLayer.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                showSeekBadge(if (forward) "+10s ⏩" else "⏪ −10s")
+                showSeekBadge(if (forward) "+10 sec" else "−10 sec")
                 return true
             }
         })
@@ -334,36 +331,32 @@ class MainActivity : AppCompatActivity() {
             detector.onTouchEvent(ev)
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    gestureStartY = ev.y
-                    isVerticalDrag = false
-                    dragSideLeft = ev.x < v.width * 0.5f
+                    startY = ev.y
+                    dragging = false
+                    leftSide = ev.x < v.width * 0.5f
                     startVol = audioMgr?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
                     startBright = window.attributes.screenBrightness.let { if (it < 0f) 0.5f else it }
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dy = gestureStartY - ev.y
-                    if (!isVerticalDrag && abs(dy) > dp(22)) {
-                        isVerticalDrag = true
-                    }
-                    if (isVerticalDrag) {
-                        val deltaRatio = dy / (v.height.coerceAtLeast(1) * 0.85f)
-                        if (dragSideLeft) {
-                            val next = (startBright + deltaRatio).coerceIn(0.03f, 1.0f)
-                            val lp = window.attributes
-                            lp.screenBrightness = next
-                            window.attributes = lp
-                            showGestureHud("☀ Brightness ${(next * 100).toInt()}%")
+                    val dy = startY - ev.y
+                    if (!dragging && abs(dy) > dp(22)) dragging = true
+                    if (dragging) {
+                        val ratio = dy / (v.height.coerceAtLeast(1) * 0.85f)
+                        if (leftSide) {
+                            val next = (startBright + ratio).coerceIn(0.03f, 1.0f)
+                            window.attributes = window.attributes.apply { screenBrightness = next }
+                            showHud("Brightness ${(next * 100).toInt()}%")
                         } else if (audioMgr != null) {
-                            val maxVol = audioMgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                            val next = (startVol + (deltaRatio * maxVol)).toInt().coerceIn(0, maxVol)
+                            val maxV = audioMgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            val next = (startVol + (ratio * maxV)).toInt().coerceIn(0, maxV)
                             audioMgr.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
-                            showGestureHud("🔊 Volume ${(next * 100) / maxVol}%")
+                            showHud("Volume ${(next * 100) / maxV}%")
                         }
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (isVerticalDrag) {
-                        b.gestureHud.animate().alpha(0f).setStartDelay(300L).setDuration(260L)
+                    if (dragging) {
+                        b.gestureHud.animate().alpha(0f).setStartDelay(280L).setDuration(220L)
                             .withEndAction { b.gestureHud.visibility = View.GONE }.start()
                     }
                 }
@@ -377,26 +370,44 @@ class MainActivity : AppCompatActivity() {
         b.seekBadge.text = text
         b.seekBadge.visibility = View.VISIBLE
         b.seekBadge.alpha = 0f
-        b.seekBadge.scaleX = 0.82f
-        b.seekBadge.scaleY = 0.82f
-        b.seekBadge.animate()
-            .alpha(1f).scaleX(1.04f).scaleY(1.04f).setDuration(130L)
-            .setInterpolator(OvershootInterpolator(2f))
+        b.seekBadge.scaleX = 0.85f
+        b.seekBadge.scaleY = 0.85f
+        b.seekBadge.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(120L)
             .withEndAction {
-                b.seekBadge.animate().alpha(0f).scaleX(0.95f).scaleY(0.95f)
-                    .setStartDelay(360L).setDuration(220L)
+                b.seekBadge.animate().alpha(0f).setStartDelay(320L).setDuration(200L)
                     .withEndAction { b.seekBadge.visibility = View.GONE }.start()
             }.start()
     }
 
-    private fun showGestureHud(text: String) {
+    private fun showHud(text: String) {
         b.gestureHud.animate().cancel()
         b.gestureHud.text = text
         b.gestureHud.visibility = View.VISIBLE
         b.gestureHud.alpha = 1f
     }
 
+    private fun openSearchBar() {
+        b.brandBar.visibility = View.GONE
+        b.searchBar.visibility = View.VISIBLE
+        b.searchBar.alpha = 0f
+        b.searchBar.animate().alpha(1f).setDuration(160L).start()
+        b.searchInput.requestFocus()
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.showSoftInput(b.searchInput, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    private fun closeSearchBar() {
+        hideKeyboard()
+        b.searchBar.visibility = View.GONE
+        b.brandBar.visibility = View.VISIBLE
+    }
+
     private fun setupClicks() {
+        b.btnOpenSearch.setOnClickListener { openSearchBar() }
+        b.btnSearchBack.setOnClickListener { closeSearchBar() }
+        b.btnAccount.setOnClickListener { showLoginSheet() }
+        b.btnTopNeo.setOnClickListener { bounce(it); showNeoSheet() }
+
         b.searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -404,51 +415,35 @@ class MainActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
-        b.btnSearchClear.setOnClickListener {
-            b.searchInput.setText("")
-            selectChip("Physics", triggerSearch = true)
-        }
+        b.btnSearchClear.setOnClickListener { b.searchInput.setText("") }
         b.searchInput.setOnEditorActionListener { _, actionId, event ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH ||
                 (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
             ) {
-                runSearch(b.searchInput.text?.toString()?.trim().orEmpty(), showInBox = true)
+                runSearch(b.searchInput.text?.toString()?.trim().orEmpty(), closeSearchBar = false)
                 true
             } else false
         }
-        b.btnSearch.setOnClickListener {
-            bounceView(it)
-            runSearch(b.searchInput.text?.toString()?.trim().orEmpty(), showInBox = true)
+        b.btnSearchGo.setOnClickListener {
+            runSearch(b.searchInput.text?.toString()?.trim().orEmpty(), closeSearchBar = false)
         }
-        b.btnEmptyRetry.setOnClickListener {
-            bounceView(it)
+        b.btnEmptyAction.setOnClickListener {
             switchTab(TAB_HOME)
             selectChip("Physics", triggerSearch = true)
         }
 
-        b.btnTopAi.setOnClickListener {
-            bounceView(it)
-            showAiBottomSheet()
-        }
-        b.btnAskAi.setOnClickListener {
-            bounceView(it)
-            showAiBottomSheet()
-        }
+        // Watch Page actions
+        b.btnAskNeo.setOnClickListener { bounce(it); showNeoSheet() }
+        b.btnAudio.setOnClickListener { bounce(it); toggleAudioOnly() }
+        b.btnPip.setOnClickListener { bounce(it); enterPipMode() }
+        b.btnQuality.setOnClickListener { bounce(it); showQualitySheet() }
+        b.btnSpeed.setOnClickListener { bounce(it); showSpeedSheet() }
+        b.btnSleep.setOnClickListener { bounce(it); showSleepSheet() }
+        b.btnQuickSave.setOnClickListener { bounce(it); toggleCurrentHeart() }
+        b.btnFullscreen.setOnClickListener { toggleFullscreen() }
+        b.btnClosePlayer.setOnClickListener { closePlayerAnimated() }
 
-        // Player action pills
-        b.btnQuality.setOnClickListener { bounceView(it); showQualitySheet() }
-        b.btnSpeed.setOnClickListener { bounceView(it); showSpeedSheet() }
-        b.btnAudio.setOnClickListener { bounceView(it); toggleAudioOnly() }
-        b.btnPip.setOnClickListener { bounceView(it); enterPipMode() }
-        b.btnSleep.setOnClickListener { bounceView(it); showSleepSheet() }
-        b.btnHeart.setOnClickListener { bounceView(it); toggleCurrentHeart() }
-        b.btnFullscreen.setOnClickListener { bounceView(it); toggleFullscreen() }
-        b.btnClosePlayer.setOnClickListener {
-            bounceView(it)
-            closePlayerAnimated()
-        }
-
-        // 2-Tab Floating Pill Dock (Home + History ONLY)
+        // 2-Tab YouTube Bottom Nav (Home + History ONLY)
         b.tabHome.setOnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             switchTab(TAB_HOME)
@@ -459,14 +454,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         b.btnClearHistory.setOnClickListener {
-            bounceView(it)
             AlertDialog.Builder(this)
                 .setTitle("Clear watch history?")
-                .setMessage("All local watch history on this device will be removed.")
+                .setMessage("Your local watch history will be cleared.")
                 .setPositiveButton("Clear") { _, _ ->
                     LocalStore.clearHistory(this)
-                    refreshHistoryList()
-                    toast("History cleared")
+                    refreshHistory()
+                    toast("Watch history cleared")
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
@@ -479,6 +473,7 @@ class MainActivity : AppCompatActivity() {
                 when {
                     isFullscreen -> toggleFullscreen()
                     b.playerContainer.visibility == View.VISIBLE -> closePlayerAnimated()
+                    b.searchBar.visibility == View.VISIBLE -> closeSearchBar()
                     currentTab != TAB_HOME -> switchTab(TAB_HOME)
                     else -> {
                         isEnabled = false
@@ -492,53 +487,44 @@ class MainActivity : AppCompatActivity() {
     private fun switchTab(tab: Int) {
         currentTab = tab
         val isHome = (tab == TAB_HOME)
+        b.tabHomeIcon.setImageResource(if (isHome) R.drawable.ic_home_filled else R.drawable.ic_home_outline)
+        b.tabHomeIcon.alpha = if (isHome) 1f else 0.65f
+        b.tabHomeText.alpha = if (isHome) 1f else 0.65f
+        b.tabHistoryIcon.alpha = if (isHome) 0.65f else 1f
+        b.tabHistoryText.alpha = if (isHome) 0.65f else 1f
 
-        // Spring-sliding active pill highlight inside floating dock
-        val targetX = if (isHome) 0f else b.dockActivePill.width.toFloat()
-        b.dockActivePill.animate()
-            .translationX(targetX)
-            .setDuration(260L)
-            .setInterpolator(OvershootInterpolator(1.15f))
-            .start()
-
-        b.tabHomeIcon.animate().alpha(if (isHome) 1f else 0.55f).setDuration(180L).start()
-        b.tabHomeText.animate().alpha(if (isHome) 1f else 0.55f).setDuration(180L).start()
-        b.tabHistoryIcon.animate().alpha(if (isHome) 0.55f else 1f).setDuration(180L).start()
-        b.tabHistoryText.animate().alpha(if (isHome) 0.55f else 1f).setDuration(180L).start()
-
-        b.searchRow.visibility = if (isHome) View.VISIBLE else View.GONE
         b.chipsScroll.visibility = if (isHome) View.VISIBLE else View.GONE
         b.historyHeader.visibility = if (isHome) View.GONE else View.VISIBLE
+        if (!isHome) closeSearchBar()
 
         mainAdapter.showHistoryControls = !isHome
         if (isHome) {
             hideShimmer()
-            if (activeChipLabel == "Saved ♥") {
-                showSavedFeed()
-            } else {
-                mainAdapter.submit(lastSearchResults)
-                b.statusBanner.visibility = if (lastSearchResults.isEmpty()) View.VISIBLE else View.GONE
-                b.emptyIcon.setImageResource(R.drawable.ic_sparkle)
-                b.emptyTitle.text = getString(R.string.empty_home_title)
-                b.emptySub.text = getString(R.string.empty_home_sub)
-                b.btnEmptyRetry.visibility = View.VISIBLE
+            if (activeChipLabel == "Saved") showSavedFeed()
+            else {
+                mainAdapter.submit(lastFeedItems)
+                b.emptyState.visibility = if (lastFeedItems.isEmpty()) View.VISIBLE else View.GONE
+                b.emptyIcon.setImageResource(R.drawable.ic_search)
+                b.emptyTitle.text = "Try searching to get started"
+                b.emptySub.text = "Watch crisp, ad-free lectures instantly."
+                b.btnEmptyAction.visibility = View.VISIBLE
             }
         } else {
-            refreshHistoryList()
+            refreshHistory()
         }
     }
 
-    private fun refreshHistoryList() {
+    private fun refreshHistory() {
         hideShimmer()
         val hist = LocalStore.getHistory(this)
-        b.historyHeaderTitle.text = if (hist.isEmpty()) "Watch History" else "Watch History (${hist.size})"
+        b.historyTitle.text = if (hist.isEmpty()) "History" else "History (${hist.size})"
         b.btnClearHistory.visibility = if (hist.isEmpty()) View.GONE else View.VISIBLE
         mainAdapter.submit(hist)
-        b.statusBanner.visibility = if (hist.isEmpty()) View.VISIBLE else View.GONE
-        b.emptyIcon.setImageResource(R.drawable.ic_nav_history)
-        b.emptyTitle.text = getString(R.string.empty_history_title)
-        b.emptySub.text = getString(R.string.empty_history_sub)
-        b.btnEmptyRetry.visibility = View.GONE
+        b.emptyState.visibility = if (hist.isEmpty()) View.VISIBLE else View.GONE
+        b.emptyIcon.setImageResource(R.drawable.ic_history)
+        b.emptyTitle.text = "No watch history yet"
+        b.emptySub.text = "Videos you watch stay privately right on this device."
+        b.btnEmptyAction.visibility = View.GONE
     }
 
     private fun showSavedFeed() {
@@ -546,20 +532,20 @@ class MainActivity : AppCompatActivity() {
         val saved = LocalStore.getHearts(this)
         mainAdapter.showHistoryControls = false
         mainAdapter.submit(saved)
-        b.statusBanner.visibility = if (saved.isEmpty()) View.VISIBLE else View.GONE
-        b.emptyIcon.setImageResource(R.drawable.ic_heart_filled)
-        b.emptyTitle.text = getString(R.string.empty_saved_title)
-        b.emptySub.text = getString(R.string.empty_saved_sub)
-        b.btnEmptyRetry.visibility = View.GONE
+        b.emptyState.visibility = if (saved.isEmpty()) View.VISIBLE else View.GONE
+        b.emptyIcon.setImageResource(R.drawable.ic_bookmark_outline)
+        b.emptyTitle.text = "No saved videos yet"
+        b.emptySub.text = "Tap Save on any video to bookmark it here."
+        b.btnEmptyAction.visibility = View.GONE
     }
 
     private fun startShimmer() {
-        b.statusBanner.visibility = View.GONE
+        b.emptyState.visibility = View.GONE
         b.videoList.visibility = View.GONE
         b.shimmerContainer.visibility = View.VISIBLE
         shimmerAnim?.cancel()
-        shimmerAnim = ObjectAnimator.ofFloat(b.shimmerContainer, "alpha", 0.42f, 0.96f).apply {
-            duration = 680L
+        shimmerAnim = ObjectAnimator.ofFloat(b.shimmerContainer, "alpha", 0.45f, 0.95f).apply {
+            duration = 650L
             repeatMode = ValueAnimator.REVERSE
             repeatCount = ValueAnimator.INFINITE
             start()
@@ -574,24 +560,23 @@ class MainActivity : AppCompatActivity() {
         b.videoList.visibility = View.VISIBLE
     }
 
-    private fun runSearch(query: String, showInBox: Boolean) {
+    private fun runSearch(query: String, closeSearchBar: Boolean) {
         val q = query.trim()
         if (q.isEmpty()) return
-        if (showInBox) {
-            hideKeyboard()
-            if (currentTab != TAB_HOME) switchTab(TAB_HOME)
-        }
+        hideKeyboard()
+        if (closeSearchBar) closeSearchBar()
+        if (currentTab != TAB_HOME) switchTab(TAB_HOME)
 
         val check = RustCore.classify(q)
         if (!check.isAllowedStudy) {
-            lastSearchResults = emptyList()
+            lastFeedItems = emptyList()
             hideShimmer()
             mainAdapter.submit(emptyList())
-            b.statusBanner.visibility = View.VISIBLE
-            b.emptyIcon.setImageResource(R.drawable.ic_sparkle)
-            b.emptyTitle.text = "Study Topics Only"
-            b.emptySub.text = "Search any Physics, Chemistry, Maths, English, Hindi, NCERT or JEE topic."
-            b.btnEmptyRetry.visibility = View.VISIBLE
+            b.emptyState.visibility = View.VISIBLE
+            b.emptyIcon.setImageResource(R.drawable.ic_search)
+            b.emptyTitle.text = "Blocked query"
+            b.emptySub.text = "Try searching Physics, Chemistry, Maths, English, Hindi or NCERT."
+            b.btnEmptyAction.visibility = View.VISIBLE
             toast("Filtered: ${check.word.ifEmpty { "study topic required" }}")
             return
         }
@@ -602,22 +587,22 @@ class MainActivity : AppCompatActivity() {
             try {
                 val (_, cards) = UkTubeExtractor.searchStudy(q)
                 hideShimmer()
-                lastSearchResults = cards
+                lastFeedItems = cards
                 if (currentTab == TAB_HOME) {
                     mainAdapter.submit(cards)
                     if (cards.isEmpty()) {
-                        b.statusBanner.visibility = View.VISIBLE
-                        b.emptyTitle.text = "No matching study videos"
-                        b.emptySub.text = "Try a chapter name like Electrostatics, Integration, or Organic Chemistry."
-                        b.btnEmptyRetry.visibility = View.VISIBLE
+                        b.emptyState.visibility = View.VISIBLE
+                        b.emptyTitle.text = "No results found"
+                        b.emptySub.text = "Try a chapter name like Electrostatics or Calculus."
+                        b.btnEmptyAction.visibility = View.VISIBLE
                     }
                 }
             } catch (e: Exception) {
                 hideShimmer()
-                b.statusBanner.visibility = View.VISIBLE
-                b.emptyTitle.text = "Connection Error"
-                b.emptySub.text = e.message ?: "Check your internet and tap below to retry."
-                b.btnEmptyRetry.visibility = View.VISIBLE
+                b.emptyState.visibility = View.VISIBLE
+                b.emptyTitle.text = "Connection error"
+                b.emptySub.text = e.message ?: "Check your internet and try again."
+                b.btnEmptyAction.visibility = View.VISIBLE
             }
         }
     }
@@ -630,13 +615,10 @@ class MainActivity : AppCompatActivity() {
             else -> null
         } ?: return
         if (raw.contains("/shorts/")) {
-            toast("Shorts are blocked in UK Tube")
+            toast("Shorts are blocked")
             return
         }
-        val vid = UkTubeExtractor.extractVideoId(raw)
-        if (vid != null) {
-            openVideoByUrl(UkTubeExtractor.watchUrl(vid))
-        }
+        UkTubeExtractor.extractVideoId(raw)?.let { openVideoByUrl(UkTubeExtractor.watchUrl(it)) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -647,14 +629,12 @@ class MainActivity : AppCompatActivity() {
     private fun openVideoCard(card: VideoCard) {
         val check = RustCore.classify("${card.title} ${card.channel}")
         if (!check.isAllowedStudy) {
-            toast("Blocked: ${check.word.ifEmpty { "non-study video" }}")
+            toast("Blocked video")
             return
         }
         val resumeMs = if (currentTab == TAB_HISTORY && card.lastPositionSec > 5L && card.durationSec > 10L &&
             card.lastPositionSec < card.durationSec - 10L
-        ) {
-            card.lastPositionSec * 1000L
-        } else 0L
+        ) card.lastPositionSec * 1000L else 0L
         openVideoByUrl(card.url, resumeMs = resumeMs)
     }
 
@@ -666,8 +646,11 @@ class MainActivity : AppCompatActivity() {
         openJob?.cancel()
         openPlayerAnimated()
         b.playerLoading.visibility = View.VISIBLE
-        b.nowTitle.text = "Loading crisp stream…"
-        b.nowMeta.text = "Connecting over HTTP/2"
+        b.nowTitle.text = "Loading…"
+        b.nowStats.text = ""
+        b.nowChannelName.text = ""
+        b.likeCount.text = "Like"
+        b.dislikeCount.text = ""
         relatedAdapter.submit(emptyList())
 
         openJob = lifecycleScope.launch {
@@ -678,37 +661,42 @@ class MainActivity : AppCompatActivity() {
                     toast("Shorts are blocked")
                     return@launch
                 }
-
                 val gate = RustCore.classify("${stream.title} ${stream.channel}", stream.category)
                 if (!gate.isAllowedStudy) {
                     closePlayerAnimated()
-                    toast("Study-only filter blocked this video")
+                    toast("Blocked by study filter")
                     return@launch
                 }
 
                 activeStream = stream
                 lastSbSkipKey = ""
                 activeSegments = emptyList()
-                lastDislikes = null
 
                 UkPlayerEngine.playResolved(stream, qualityHeight = 0, resumePositionMs = resumeMs)
                 UkPlayerEngine.setSpeed(currentSpeed)
                 stopAudioBreath()
                 b.audioOnlyOverlay.visibility = View.GONE
                 b.playerView.visibility = View.VISIBLE
+
                 b.nowTitle.text = stream.title
+                b.nowChannelName.text = stream.channel
                 b.nowChannelAvatar.text = (stream.channel.trim().firstOrNull()?.uppercaseChar() ?: 'U').toString()
                 b.nowChannelAvatar.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(VideoAdapter.avatarColor(stream.channel))
                 }
-                b.qualityLabel.text = UkPlayerEngine.currentQualityLabel
-                updateHeartUi(stream.videoId)
-                updateMetaLine(stream, null)
-
-                if (resumeMs > 0L) {
-                    toast("Resumed from ${VideoAdapter.formatDuration(resumeMs / 1000L)}")
+                b.nowStats.text = buildString {
+                    if (stream.viewCount > 0) append("${VideoAdapter.formatCount(stream.viewCount)} views")
+                    if (stream.durationSec > 0) {
+                        if (isNotEmpty()) append(" • ")
+                        append(VideoAdapter.formatDuration(stream.durationSec))
+                    }
                 }
+                b.likeCount.text = if (stream.likeCount > 0) VideoAdapter.formatCount(stream.likeCount) else "Like"
+                b.qualityLabel.text = UkPlayerEngine.currentQualityLabel.replace("Auto ", "")
+                updateSaveUi(stream.videoId)
+
+                if (resumeMs > 0L) toast("Resumed at ${VideoAdapter.formatDuration(resumeMs / 1000L)}")
 
                 LocalStore.addHistory(
                     this@MainActivity,
@@ -725,20 +713,18 @@ class MainActivity : AppCompatActivity() {
                 )
 
                 relatedAdapter.submit(stream.relatedVideos)
-                b.upNextLabel.visibility = if (stream.relatedVideos.isEmpty()) View.GONE else View.VISIBLE
 
                 launch { activeSegments = UkTubeExtractor.fetchSponsorSegments(stream.videoId) }
                 launch {
                     val d = UkTubeExtractor.fetchDislikes(stream.videoId)
-                    if (activeStream?.videoId == stream.videoId) {
-                        lastDislikes = d
-                        updateMetaLine(stream, d)
+                    if (activeStream?.videoId == stream.videoId && d != null) {
+                        b.dislikeCount.text = VideoAdapter.formatCount(d)
                     }
                 }
             } catch (e: Exception) {
                 b.playerLoading.visibility = View.GONE
-                b.nowTitle.text = "Unable to load stream"
-                b.nowMeta.text = e.message ?: "Tap back and try again."
+                b.nowTitle.text = "Unable to load video"
+                b.nowStats.text = e.message ?: "Retry in a moment."
             }
         }
     }
@@ -746,17 +732,12 @@ class MainActivity : AppCompatActivity() {
     private fun openPlayerAnimated() {
         hideKeyboard()
         if (b.playerContainer.visibility == View.VISIBLE) return
-        val h = b.rootLayout.height.takeIf { it > 0 }?.toFloat() ?: 1400f
+        val h = b.rootLayout.height.takeIf { it > 0 }?.toFloat() ?: 1200f
         b.playerContainer.visibility = View.VISIBLE
-        b.playerContainer.translationY = h * 0.22f
+        b.playerContainer.translationY = h * 0.18f
         b.playerContainer.alpha = 0f
-        b.playerContainer.animate()
-            .translationY(0f)
-            .alpha(1f)
-            .setDuration(290L)
-            .setInterpolator(DecelerateInterpolator(2.3f))
-            .start()
-        b.floatingDock.animate().translationY(dp(110).toFloat()).alpha(0f).setDuration(200L).start()
+        b.playerContainer.animate().translationY(0f).alpha(1f).setDuration(250L)
+            .setInterpolator(DecelerateInterpolator(2.2f)).start()
     }
 
     private fun closePlayerAnimated() {
@@ -764,25 +745,18 @@ class MainActivity : AppCompatActivity() {
         val p = UkPlayerEngine.player()
         val s = activeStream
         if (p != null && s != null) {
-            val durSec = if (p.duration > 0) p.duration / 1000L else s.durationSec
-            LocalStore.updateHistoryProgress(this, s.videoId, p.currentPosition / 1000L, durSec)
+            val dur = if (p.duration > 0) p.duration / 1000L else s.durationSec
+            LocalStore.updateHistoryProgress(this, s.videoId, p.currentPosition / 1000L, dur)
         }
         p?.pause()
         stopAudioBreath()
-        b.playerContainer.animate()
-            .translationY(dp(180).toFloat())
-            .alpha(0f)
-            .setDuration(220L)
+        b.playerContainer.animate().translationY(dp(160).toFloat()).alpha(0f).setDuration(200L)
             .withEndAction {
                 b.playerContainer.visibility = View.GONE
                 b.playerContainer.translationY = 0f
                 b.playerContainer.alpha = 1f
             }.start()
-        b.floatingDock.animate().translationY(0f).alpha(1f).setDuration(240L)
-            .setInterpolator(OvershootInterpolator(1.1f)).start()
-        if (currentTab == TAB_HISTORY) {
-            refreshHistoryList()
-        }
+        if (currentTab == TAB_HISTORY) refreshHistory()
     }
 
     private fun toggleFullscreen() {
@@ -793,37 +767,22 @@ class MainActivity : AppCompatActivity() {
             controller.hide(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             b.playerMetaSection.visibility = View.GONE
-            b.upNextLabel.visibility = View.GONE
             b.relatedList.visibility = View.GONE
             b.playerFrameWrap.setPadding(0, 0, 0, 0)
             b.playerFrameWrap.layoutParams = (b.playerFrameWrap.layoutParams as LinearLayout.LayoutParams).apply {
                 height = ViewGroup.LayoutParams.MATCH_PARENT
             }
-            b.playerFrame.layoutParams = b.playerFrame.layoutParams.apply {
-                height = ViewGroup.LayoutParams.MATCH_PARENT
-            }
+            b.playerFrame.layoutParams = b.playerFrame.layoutParams.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
         } else {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             controller.show(WindowInsetsCompat.Type.systemBars())
             b.playerMetaSection.visibility = View.VISIBLE
-            b.upNextLabel.visibility = if (relatedAdapter.itemCount > 0) View.VISIBLE else View.GONE
             b.relatedList.visibility = View.VISIBLE
             b.playerFrameWrap.layoutParams = (b.playerFrameWrap.layoutParams as LinearLayout.LayoutParams).apply {
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
             }
-            b.playerFrame.layoutParams = b.playerFrame.layoutParams.apply {
-                height = 0
-            }
+            b.playerFrame.layoutParams = b.playerFrame.layoutParams.apply { height = 0 }
             ViewCompat.requestApplyInsets(b.rootLayout)
-        }
-    }
-
-    private fun updateMetaLine(s: ResolvedStream, dislikes: Long?) {
-        b.nowMeta.text = buildString {
-            append(s.channel)
-            if (s.viewCount > 0) append(" • ${VideoAdapter.formatCount(s.viewCount)}")
-            if (s.likeCount > 0) append(" • 👍 ${VideoAdapter.formatCount(s.likeCount)}")
-            if (dislikes != null) append(" • 👎 ${VideoAdapter.formatCount(dislikes)}")
         }
     }
 
@@ -835,10 +794,10 @@ class MainActivity : AppCompatActivity() {
             stopAudioBreath()
             b.audioOnlyOverlay.visibility = View.GONE
             b.playerView.visibility = View.VISIBLE
-            b.qualityLabel.text = UkPlayerEngine.currentQualityLabel
+            b.qualityLabel.text = UkPlayerEngine.currentQualityLabel.replace("Auto ", "")
         } else {
             UkPlayerEngine.playResolved(s, qualityHeight = -1, resumePositionMs = pos)
-            b.qualityLabel.text = "Audio Only"
+            b.qualityLabel.text = "Audio"
             showAudioCover(s)
         }
     }
@@ -847,9 +806,8 @@ class MainActivity : AppCompatActivity() {
         b.audioOnlyOverlay.visibility = View.VISIBLE
         b.audioThumb.load(s.thumbnailUrl)
         b.audioBgTint.load(s.thumbnailUrl)
-        b.audioStatusText.text = "Audio-Only • Screen-off Ready"
         startAudioBreath()
-        toast("Audio keeps playing with screen off")
+        toast("Audio plays with screen off")
     }
 
     private fun startAudioBreath() {
@@ -872,29 +830,24 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleCurrentHeart() {
         val s = activeStream ?: return
-        val card = VideoCard(
-            s.videoId, s.url, s.title, s.channel, s.durationSec, s.viewCount, s.thumbnailUrl
+        val added = LocalStore.toggleHeart(
+            this,
+            VideoCard(s.videoId, s.url, s.title, s.channel, s.durationSec, s.viewCount, s.thumbnailUrl)
         )
-        val added = LocalStore.toggleHeart(this, card)
-        updateHeartUi(s.videoId)
-        bounceView(b.heartIcon)
-        toast(if (added) "Saved to your library" else "Removed from saved")
+        updateSaveUi(s.videoId)
+        toast(if (added) "Saved" else "Removed from Saved")
     }
 
-    private fun updateHeartUi(videoId: String) {
-        val on = LocalStore.isHearted(this, videoId)
-        b.heartIcon.setImageResource(if (on) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline)
-        b.heartLabel.text = if (on) "Saved" else "Save"
+    private fun updateSaveUi(videoId: String) {
+        b.btnQuickSave.text = if (LocalStore.isHearted(this, videoId)) "Saved" else "Save"
     }
 
     private fun enterPipMode() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activeStream != null) {
             try {
-                enterPictureInPictureMode(
-                    PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
-                )
+                enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
             } catch (_: Exception) {
-                toast("PiP unavailable right now")
+                toast("PiP unavailable")
             }
         }
     }
@@ -903,96 +856,81 @@ class MainActivity : AppCompatActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         val vis = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         b.playerMetaSection.visibility = vis
-        b.upNextLabel.visibility = vis
         b.relatedList.visibility = vis
         b.playerView.useController = !isInPictureInPictureMode
     }
 
-    // ==================== SLEEK ROUNDED BOTTOM SHEET PICKERS ====================
+    // ==================== PICKER BOTTOM SHEETS ====================
 
-    private fun showOptionSheet(title: String, options: List<Pair<String, String>>, selectedLabel: String, onPick: (Int) -> Unit) {
-        val dialog = BottomSheetDialog(this, R.style.Theme_UKTube_BottomSheet)
-        val view = layoutInflater.inflate(R.layout.sheet_picker, null)
-        view.findViewById<TextView>(R.id.sheetTitle).text = title
-        val container = view.findViewById<LinearLayout>(R.id.sheetOptions)
+    private fun showOptionSheet(title: String, options: List<Pair<String, String>>, active: String, onPick: (Int) -> Unit) {
+        val dialog = BottomSheetDialog(this, R.style.Theme_UKTube_Sheet)
+        val v = layoutInflater.inflate(R.layout.sheet_picker, null)
+        v.findViewById<TextView>(R.id.sheetTitle).text = title
+        val box = v.findViewById<LinearLayout>(R.id.sheetOptions)
 
         options.forEachIndexed { idx, (label, sub) ->
-            val isActive = label == selectedLabel || selectedLabel.contains(label)
+            val sel = label == active || active.contains(label)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setBackgroundResource(if (isActive) R.drawable.bg_dock_active_pill else R.drawable.bg_action_pill)
-                setPadding(dp(16), dp(13), dp(16), dp(13))
+                setBackgroundResource(if (sel) R.drawable.yt_neo_pill_bg else R.drawable.yt_pill_bg)
+                setPadding(dp(16), dp(12), dp(16), dp(12))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(8) }
                 setOnClickListener {
-                    it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     dialog.dismiss()
                     onPick(idx)
                 }
             }
-            val textCol = LinearLayout(this).apply {
+            val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
-            textCol.addView(TextView(this).apply {
+            col.addView(TextView(this).apply {
                 text = label
                 textSize = 14.5f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor("#F7F7FA"))
+                setTextColor(Color.parseColor("#F1F1F1"))
             })
             if (sub.isNotBlank()) {
-                textCol.addView(TextView(this).apply {
+                col.addView(TextView(this).apply {
                     text = sub
                     textSize = 11.5f
-                    setTextColor(Color.parseColor("#9E9EB0"))
+                    setTextColor(Color.parseColor("#AAAAAA"))
                 })
             }
-            row.addView(textCol)
-            if (isActive) {
+            row.addView(col)
+            if (sel) {
                 row.addView(TextView(this).apply {
                     text = "✓"
                     textSize = 16f
                     setTypeface(null, Typeface.BOLD)
-                    setTextColor(Color.parseColor("#00D4FF"))
+                    setTextColor(Color.parseColor("#4285F4"))
                 })
             }
-            container.addView(row)
+            box.addView(row)
         }
-        dialog.setContentView(view)
+        dialog.setContentView(v)
         dialog.show()
     }
 
     private fun showQualitySheet() {
         val s = activeStream ?: return
-        val items = mutableListOf<Triple<String, String, Int>>()
-        items.add(Triple("Auto Crisp", "Instant native 1080p / 1440p hardware decode", 0))
+        val items = mutableListOf(Triple("Auto Crisp", "1080p / 1440p instant start", 0))
         s.videoOnlyOptions.map { it.height }.distinct().sortedDescending().forEach { h ->
-            val sub = when {
-                h >= 2160 -> "4K Ultra HD"
-                h >= 1440 -> "QHD Crisp"
-                h >= 1080 -> "Full HD"
-                h >= 720 -> "HD"
-                else -> "Data Saver"
-            }
-            items.add(Triple("${h}p", sub, h))
+            items.add(Triple("${h}p", if (h >= 1080) "HD Crisp" else "", h))
         }
-        items.add(Triple("Audio Only", "Screen-off background listening", -1))
+        items.add(Triple("Audio Only", "Screen-off background play", -1))
 
-        showOptionSheet(
-            "Video Quality",
-            items.map { it.first to it.second },
-            UkPlayerEngine.currentQualityLabel
-        ) { idx ->
-            val (_, _, h) = items[idx]
+        showOptionSheet("Quality", items.map { it.first to it.second }, UkPlayerEngine.currentQualityLabel) { idx ->
+            val h = items[idx].third
             val pos = UkPlayerEngine.player()?.currentPosition ?: 0L
             UkPlayerEngine.playResolved(s, qualityHeight = h, resumePositionMs = pos)
-            b.qualityLabel.text = UkPlayerEngine.currentQualityLabel
-            if (h == -1) {
-                showAudioCover(s)
-            } else {
+            b.qualityLabel.text = UkPlayerEngine.currentQualityLabel.replace("Auto ", "")
+            if (h == -1) showAudioCover(s)
+            else {
                 stopAudioBreath()
                 b.audioOnlyOverlay.visibility = View.GONE
                 b.playerView.visibility = View.VISIBLE
@@ -1002,11 +940,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSpeedSheet() {
         val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f, 4.0f, 10.0f)
-        showOptionSheet(
-            "Playback Speed",
-            speeds.map { "${it}×" to if (it == 1.0f) "Normal" else "" },
-            "${currentSpeed}×"
-        ) { idx ->
+        showOptionSheet("Playback speed", speeds.map { "${it}×" to if (it == 1.0f) "Normal" else "" }, "${currentSpeed}×") { idx ->
             currentSpeed = speeds[idx]
             UkPlayerEngine.setSpeed(currentSpeed)
             b.speedLabel.text = "${currentSpeed}×"
@@ -1015,33 +949,86 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSleepSheet() {
         val opts = listOf(
-            Triple("Off", "Play continuously", 0),
-            Triple("15 minutes", "Pause after 15 min", 15),
-            Triple("30 minutes", "Pause after 30 min", 30),
-            Triple("45 minutes", "Pause after 45 min", 45),
-            Triple("60 minutes", "Pause after 1 hour", 60),
-            Triple("End of video", "Pause when lecture ends", -1)
+            Triple("Off", "", 0),
+            Triple("15 min", "", 15),
+            Triple("30 min", "", 30),
+            Triple("45 min", "", 45),
+            Triple("60 min", "", 60),
+            Triple("End of video", "", -1)
         )
-        showOptionSheet("Sleep Timer", opts.map { it.first to it.second }, b.sleepLabel.text.toString()) { idx ->
+        showOptionSheet("Sleep timer", opts.map { it.first to it.second }, b.sleepLabel.text.toString()) { idx ->
             val (label, _, mins) = opts[idx]
             UkPlayerEngine.setSleepMinutes(mins)
-            b.sleepLabel.text = if (mins == 0) "Sleep" else label.replace(" minutes", "m")
+            b.sleepLabel.text = if (mins == 0) "Sleep" else label
             toast("Sleep timer: $label")
         }
     }
 
-    // ==================== UK-AI 1.2 NEON PREMIUM BOTTOM SHEET ====================
+    // ==================== GOOGLE-STYLE LOGIN SHEET ====================
 
-    private fun showAiBottomSheet() {
-        val dialog = BottomSheetDialog(this, R.style.Theme_UKTube_BottomSheet)
-        val view = layoutInflater.inflate(R.layout.sheet_ai, null)
-        val msgsBox = view.findViewById<LinearLayout>(R.id.aiMessagesContainer)
-        val scroll = view.findViewById<ScrollView>(R.id.aiScroll)
-        val input = view.findViewById<EditText>(R.id.aiInput)
-        val sendBtn = view.findViewById<View>(R.id.btnAiSend)
-        val clearBtn = view.findViewById<View>(R.id.btnAiClear)
-        val badgeTap = view.findViewById<View>(R.id.aiBadgeTap)
-        val qpRow = view.findViewById<LinearLayout>(R.id.aiQuickPrompts)
+    private fun showLoginSheet() {
+        val dialog = BottomSheetDialog(this, R.style.Theme_UKTube_Sheet)
+        val v = layoutInflater.inflate(R.layout.sheet_login, null)
+        val formGroup = v.findViewById<View>(R.id.loginFormGroup)
+        val signedGroup = v.findViewById<View>(R.id.loginSignedInGroup)
+        val nameIn = v.findViewById<EditText>(R.id.loginNameInput)
+        val emailIn = v.findViewById<EditText>(R.id.loginEmailInput)
+        val submitBtn = v.findViewById<View>(R.id.btnLoginSubmit)
+        val signOutBtn = v.findViewById<View>(R.id.btnSignOut)
+        val heading = v.findViewById<TextView>(R.id.loginHeading)
+        val sub = v.findViewById<TextView>(R.id.loginSub)
+
+        val existing = LocalStore.getProfile(this)
+        if (existing != null) {
+            formGroup.visibility = View.GONE
+            signedGroup.visibility = View.VISIBLE
+            heading.text = "Your UK AI Account"
+            sub.text = "Signed in locally on this device"
+            val displayName = existing.first.ifEmpty { "Student" }
+            v.findViewById<TextView>(R.id.signedInName).text = displayName
+            v.findViewById<TextView>(R.id.signedInEmail).text = existing.second
+            v.findViewById<TextView>(R.id.signedInAvatar).text = displayName.first().uppercaseChar().toString()
+        } else {
+            formGroup.visibility = View.VISIBLE
+            signedGroup.visibility = View.GONE
+        }
+
+        submitBtn.setOnClickListener {
+            val name = nameIn.text.toString().trim()
+            val email = emailIn.text.toString().trim()
+            if (name.isEmpty() && email.isEmpty()) {
+                toast("Enter your name or email")
+                return@setOnClickListener
+            }
+            LocalStore.saveProfile(this, name.ifEmpty { email.substringBefore("@") }, email)
+            refreshAccountBadge()
+            dialog.dismiss()
+            toast("Welcome to UK AI, ${name.ifEmpty { email.substringBefore("@") }}")
+        }
+
+        signOutBtn.setOnClickListener {
+            LocalStore.clearProfile(this)
+            refreshAccountBadge()
+            dialog.dismiss()
+            toast("Signed out")
+        }
+
+        dialog.setContentView(v)
+        dialog.show()
+    }
+
+    // ==================== UK AI (NEO) WITH GEMINI SPARKLE ====================
+
+    private fun showNeoSheet() {
+        val dialog = BottomSheetDialog(this, R.style.Theme_UKTube_Sheet)
+        val v = layoutInflater.inflate(R.layout.sheet_neo, null)
+        val msgsBox = v.findViewById<LinearLayout>(R.id.neoMessages)
+        val scroll = v.findViewById<ScrollView>(R.id.neoScroll)
+        val input = v.findViewById<EditText>(R.id.neoInput)
+        val sendBtn = v.findViewById<View>(R.id.btnNeoSend)
+        val clearBtn = v.findViewById<View>(R.id.btnNeoClear)
+        val badgeTap = v.findViewById<View>(R.id.neoBadgeTap)
+        val qpRow = v.findViewById<LinearLayout>(R.id.neoPrompts)
 
         var taps = 0
         var lastTap = 0L
@@ -1055,27 +1042,25 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        fun renderBubbles(thinking: Boolean = false) {
+        fun render(thinking: Boolean = false) {
             msgsBox.removeAllViews()
-            if (aiMessages.isEmpty() && !thinking) {
+            if (neoMessages.isEmpty() && !thinking) {
                 msgsBox.addView(TextView(this).apply {
                     text = if (activeStream != null) {
-                        "Ask anything about “${activeStream!!.title.take(70)}” — formulas, summary, MCQs or simple notes."
+                        "Ask UK AI Neo about “${activeStream!!.title.take(70)}”"
                     } else {
-                        "Ask any Class 12 Physics, Chemistry, Maths, English or Hindi doubt."
+                        "Ask UK AI Neo anything about your studies."
                     }
                     textSize = 13.5f
-                    setTextColor(Color.parseColor("#9E9EB0"))
+                    setTextColor(Color.parseColor("#AAAAAA"))
                     gravity = Gravity.CENTER
                     setPadding(dp(20), dp(40), dp(20), dp(20))
                 })
                 return
             }
-
-            for (m in aiMessages) {
+            for (m in neoMessages) {
                 val isUser = m.role == "user"
-                val wrapper = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
+                val wrap = LinearLayout(this).apply {
                     gravity = if (isUser) Gravity.END else Gravity.START
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1086,102 +1071,85 @@ class MainActivity : AppCompatActivity() {
                     text = m.text
                     textSize = 14f
                     setLineSpacing(dp(2).toFloat(), 1f)
-                    setTextColor(if (m.isError) Color.parseColor("#FF9999") else Color.parseColor("#F5F5FA"))
-                    setBackgroundResource(if (isUser) R.drawable.bg_ai_bubble_user else R.drawable.bg_ai_bubble_bot)
+                    setTextColor(if (m.isError) Color.parseColor("#FF9999") else Color.parseColor("#F1F1F1"))
+                    setBackgroundResource(if (isUser) R.drawable.yt_bubble_user else R.drawable.yt_bubble_neo)
                     setPadding(dp(14), dp(10), dp(14), dp(10))
                     maxWidth = dp(295)
                     setOnLongClickListener {
-                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("UK-AI", m.text))
-                        toast("Copied answer")
+                        (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                            ?.setPrimaryClip(ClipData.newPlainText("UK AI Neo", m.text))
+                        toast("Copied")
                         true
                     }
                 }
-                wrapper.addView(bubble)
-                msgsBox.addView(wrapper)
+                wrap.addView(bubble)
+                msgsBox.addView(wrap)
             }
-
             if (thinking) {
                 msgsBox.addView(TextView(this).apply {
-                    text = "UK-AI is thinking…"
+                    text = "UK AI Neo is thinking…"
                     textSize = 13f
-                    setTextColor(Color.parseColor("#00D4FF"))
-                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    setTextColor(Color.parseColor("#9B72CB"))
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
                 })
             }
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         }
 
-        fun sendPrompt(text: String) {
+        fun send(text: String) {
             val q = text.trim()
             if (q.isEmpty()) return
             input.setText("")
-            aiMessages.add(AiChatMessage("user", q))
-            renderBubbles(thinking = true)
+            neoMessages.add(AiChatMessage("user", q))
+            render(thinking = true)
             val s = activeStream
-            val ctx = if (s != null) {
-                "Video: \"${s.title}\" by ${s.channel}\n${s.description.take(1200)}"
-            } else ""
+            val ctx = if (s != null) "Video: \"${s.title}\" by ${s.channel}\n${s.description.take(1200)}" else ""
             lifecycleScope.launch {
-                val res = UkAiClient.ask(this@MainActivity, aiMessages.toList(), s?.url, ctx)
-                res.onSuccess { ans -> aiMessages.add(AiChatMessage("model", ans)) }
-                    .onFailure { err -> aiMessages.add(AiChatMessage("model", err.message ?: "Error", true)) }
-                renderBubbles(thinking = false)
+                val res = UkAiClient.ask(this@MainActivity, neoMessages.toList(), s?.url, ctx)
+                res.onSuccess { ans -> neoMessages.add(AiChatMessage("model", ans)) }
+                    .onFailure { err -> neoMessages.add(AiChatMessage("model", err.message ?: "Error", true)) }
+                render(thinking = false)
             }
         }
 
-        val prompts = if (activeStream != null) {
-            listOf(
-                "Summarize" to "Summarize this video in clear, exam-focused points.",
-                "Formulas" to "List every key point, definition and formula from this video.",
-                "10 MCQs" to "Make 10 board-level MCQs from this video with answers.",
-                "Short Notes" to "Write concise revision notes for this video topic."
-            )
-        } else {
-            listOf(
-                "Explain Concept" to "Explain this concept simply with an example: ",
-                "Solve Numerical" to "Solve this numerical step by step: ",
-                "Board Questions" to "Give the most important RBSE Class 12 board questions for: ",
-                "Quick Revision" to "Give a one-page quick revision of: "
-            )
-        }
-
+        val prompts = if (activeStream != null) listOf(
+            "Summarize" to "Summarize this video in clear, exam-focused points.",
+            "Key formulas" to "List every key point, definition and formula from this video.",
+            "10 MCQs" to "Make 10 board-level MCQs from this video with answers.",
+            "Short notes" to "Write concise revision notes for this video topic."
+        ) else listOf(
+            "Explain concept" to "Explain this concept simply with an example: ",
+            "Solve numerical" to "Solve this numerical step by step: ",
+            "Board questions" to "Give the most important RBSE Class 12 board questions for: ",
+            "Quick revision" to "Give a one-page quick revision of: "
+        )
         prompts.forEach { (label, prompt) ->
             qpRow.addView(TextView(this).apply {
                 text = label
-                textSize = 12f
+                textSize = 12.5f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor("#E6E6F2"))
-                setBackgroundResource(R.drawable.bg_subject_chip)
+                setTextColor(Color.parseColor("#F1F1F1"))
+                setBackgroundResource(R.drawable.yt_pill_bg)
                 setPadding(dp(13), dp(7), dp(13), dp(7))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = dp(8) }
                 setOnClickListener {
-                    bounceView(it)
                     if (prompt.endsWith(": ")) {
                         input.setText(prompt)
                         input.setSelection(prompt.length)
                         input.requestFocus()
-                    } else {
-                        sendPrompt(prompt)
-                    }
+                    } else send(prompt)
                 }
             })
         }
 
-        clearBtn.setOnClickListener {
-            aiMessages.clear()
-            renderBubbles()
-        }
-        sendBtn.setOnClickListener {
-            bounceView(it)
-            sendPrompt(input.text.toString())
-        }
+        clearBtn.setOnClickListener { neoMessages.clear(); render() }
+        sendBtn.setOnClickListener { send(input.text.toString()) }
 
-        renderBubbles()
-        dialog.setContentView(view)
+        render()
+        dialog.setContentView(v)
         dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         dialog.show()
     }
@@ -1197,11 +1165,8 @@ class MainActivity : AppCompatActivity() {
             .setView(input)
             .setPositiveButton("Continue") { _, _ ->
                 val pw = input.text.toString()
-                if (RustCore.nativeAiVerifyOrSetPass(pw)) {
-                    showKeyManagerKeysDialog(pw)
-                } else {
-                    toast("Wrong password (min 4 chars)")
-                }
+                if (RustCore.nativeAiVerifyOrSetPass(pw)) showKeyManagerKeysDialog(pw)
+                else toast("Wrong password (min 4 chars)")
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -1228,27 +1193,25 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun bounceView(v: View) {
-        v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(75L).withEndAction {
-            v.animate().scaleX(1f).scaleY(1f).setDuration(150L)
-                .setInterpolator(OvershootInterpolator(2.2f)).start()
+    private fun bounce(v: View) {
+        v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(70L).withEndAction {
+            v.animate().scaleX(1f).scaleY(1f).setDuration(130L)
+                .setInterpolator(OvershootInterpolator(2f)).start()
         }.start()
     }
 
     private fun hideKeyboard() {
-        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(b.searchInput.windowToken, 0)
+        (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(b.searchInput.windowToken, 0)
     }
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
-    private fun toast(msg: String) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-    }
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     override fun onDestroy() {
-        uiHandler.removeCallbacks(periodicTicker)
+        uiHandler.removeCallbacks(ticker)
         shimmerAnim?.cancel()
         audioBreathAnim?.cancel()
         mediaController?.release()

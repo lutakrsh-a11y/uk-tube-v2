@@ -1,36 +1,19 @@
 <resources>
-    <!-- OLED Obsidian Hierarchy -->
-    <color name="bg_oled">#06060A</color>
-    <color name="bg_surface">#0F0F16</color>
-    <color name="bg_elevated">#161621</color>
-    <color name="bg_card">#13131C</color>
-    <color name="bg_glass_dock">#E613131C</color>
-    <color name="bg_sheet">#111119</color>
-
-    <!-- Hairline borders -->
-    <color name="stroke_hairline">#1AFFFFFF</color>
-    <color name="stroke_active">#3DFFFFFF</color>
-    <color name="stroke_ai">#5500E0FF</color>
-
-    <!-- Brand & Accents -->
-    <color name="brand_red">#FF2438</color>
-    <color name="brand_gold">#FFD60A</color>
-    <color name="brand_amber">#FF9F0A</color>
-    <color name="brand_pink">#FF375F</color>
-    <color name="ai_cyan">#00D4FF</color>
-    <color name="ai_indigo">#635BFF</color>
-    <color name="ai_magenta">#FF2D95</color>
-    <color name="accent_green">#30D158</color>
-
-    <!-- Text -->
-    <color name="text_primary">#F7F7FA</color>
-    <color name="text_secondary">#9E9EB0</color>
-    <color name="text_muted">#6E6E80</color>
-
-    <!-- Shimmer -->
-    <color name="shimmer_base">#14141E</color>
-    <color name="shimmer_highlight">#242436</color>
-    <color name="chip_idle">#181824</color>
-    <color name="chip_active">#2B2B3F</color>
-    <color name="ripple_light">#26FFFFFF</color>
+    <!-- Authentic YouTube Dark Mode Palette -->
+    <color name="yt_bg">#0F0F0F</color>
+    <color name="yt_surface">#181818</color>
+    <color name="yt_chip_bg">#272727</color>
+    <color name="yt_chip_selected">#F1F1F1</color>
+    <color name="yt_divider">#1FFFFFFF</color>
+    <color name="yt_red">#FF0000</color>
+    <color name="yt_text_primary">#F1F1F1</color>
+    <color name="yt_text_secondary">#AAAAAA</color>
+    <color name="yt_text_dark">#0F0F0F</color>
+    <color name="yt_ripple">#28FFFFFF</color>
+    <color name="yt_skeleton">#212121</color>
+    <color name="yt_gold">#FFD60A</color>
+    <color name="yt_google_blue">#4285F4</color>
+    <color name="yt_gemini_mid">#9B72CB</color>
+    <color name="yt_gemini_end">#D96570</color>
+    <color name="yt_pink">#FF375F</color>
 </resources>
