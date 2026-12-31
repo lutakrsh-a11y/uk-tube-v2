@@ -1,6 +1,14 @@
 <resources>
     <string name="app_name">UK Tube</string>
-    <string name="search_hint">Search study videos (Physics, Maths, Chem…)</string>
-    <string name="empty_home_title">Strict Study-Only Mode</string>
-    <string name="empty_home_sub">Zero ads • Zero Shorts • Zero buffering. Search a study topic to start watching in crisp quality.</string>
+    <string name="premium_badge">PREMIUM</string>
+    <string name="search_hint">Search lectures, chapters, NCERT…</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_history">History</string>
+    <string name="empty_home_title">Ready to Study</string>
+    <string name="empty_home_sub">Tap a subject above or search any chapter for crisp, instant, ad-free learning.</string>
+    <string name="empty_history_title">No Watch History Yet</string>
+    <string name="empty_history_sub">Videos you watch appear right here on your device so you can resume anytime.</string>
+    <string name="empty_saved_title">No Saved Videos</string>
+    <string name="empty_saved_sub">Tap the heart on any video to bookmark it for quick revision.</string>
+    <string name="clear_history">Clear all</string>
 </resources>

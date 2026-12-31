@@ -78,19 +78,19 @@ jobs:
       - name: Build release APK (R8 shrunk, arm64-v8a)
         run: |
           gradle assembleRelease --no-daemon --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk UK-Tube-v2.0-arm64.apk
-          ls -lh UK-Tube-v2.0-arm64.apk
-          sha256sum UK-Tube-v2.0-arm64.apk
+          cp app/build/outputs/apk/release/app-release.apk UK-Tube-v2.1-Premium-arm64.apk
+          ls -lh UK-Tube-v2.1-Premium-arm64.apk
+          sha256sum UK-Tube-v2.1-Premium-arm64.apk
 
       - name: Verify APK signature & contents
         run: |
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          "$APKSIGNER" verify --verbose UK-Tube-v2.0-arm64.apk
-          unzip -l UK-Tube-v2.0-arm64.apk | grep -E "libuktube_core\.so|classes" || true
+          "$APKSIGNER" verify --verbose UK-Tube-v2.1-Premium-arm64.apk
+          unzip -l UK-Tube-v2.1-Premium-arm64.apk | grep -E "libuktube_core\.so|classes" || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: UK-Tube-v2.0-arm64
-          path: UK-Tube-v2.0-arm64.apk
+          name: UK-Tube-v2.1-Premium-arm64
+          path: UK-Tube-v2.1-Premium-arm64.apk
           retention-days: 30

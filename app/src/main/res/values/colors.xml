@@ -1,12 +1,36 @@
 <resources>
-    <color name="bg_dark">#0D0D12</color>
-    <color name="surface_dark">#16161F</color>
-    <color name="card_dark">#1E1E2A</color>
-    <color name="accent_red">#FF2D2D</color>
-    <color name="accent_blue">#0A84FF</color>
+    <!-- OLED Obsidian Hierarchy -->
+    <color name="bg_oled">#06060A</color>
+    <color name="bg_surface">#0F0F16</color>
+    <color name="bg_elevated">#161621</color>
+    <color name="bg_card">#13131C</color>
+    <color name="bg_glass_dock">#E613131C</color>
+    <color name="bg_sheet">#111119</color>
+
+    <!-- Hairline borders -->
+    <color name="stroke_hairline">#1AFFFFFF</color>
+    <color name="stroke_active">#3DFFFFFF</color>
+    <color name="stroke_ai">#5500E0FF</color>
+
+    <!-- Brand & Accents -->
+    <color name="brand_red">#FF2438</color>
+    <color name="brand_gold">#FFD60A</color>
+    <color name="brand_amber">#FF9F0A</color>
+    <color name="brand_pink">#FF375F</color>
+    <color name="ai_cyan">#00D4FF</color>
+    <color name="ai_indigo">#635BFF</color>
+    <color name="ai_magenta">#FF2D95</color>
     <color name="accent_green">#30D158</color>
-    <color name="accent_orange">#FF9F0A</color>
-    <color name="text_primary">#F5F5F7</color>
-    <color name="text_secondary">#9B9BAA</color>
-    <color name="stroke_subtle">#26FFFFFF</color>
+
+    <!-- Text -->
+    <color name="text_primary">#F7F7FA</color>
+    <color name="text_secondary">#9E9EB0</color>
+    <color name="text_muted">#6E6E80</color>
+
+    <!-- Shimmer -->
+    <color name="shimmer_base">#14141E</color>
+    <color name="shimmer_highlight">#242436</color>
+    <color name="chip_idle">#181824</color>
+    <color name="chip_active">#2B2B3F</color>
+    <color name="ripple_light">#26FFFFFF</color>
 </resources>

@@ -1,9 +1,34 @@
 <resources>
     <style name="Theme.UKTube" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="android:windowBackground">@color/bg_dark</item>
-        <item name="android:statusBarColor">@color/bg_dark</item>
-        <item name="android:navigationBarColor">@color/bg_dark</item>
-        <item name="colorPrimary">@color/accent_blue</item>
-        <item name="colorSecondary">@color/accent_red</item>
+        <item name="android:windowBackground">@color/bg_oled</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="colorPrimary">@color/ai_indigo</item>
+        <item name="colorSecondary">@color/brand_red</item>
+        <item name="colorSurface">@color/bg_surface</item>
+        <item name="colorControlHighlight">@color/ripple_light</item>
+        <item name="bottomSheetDialogTheme">@style/Theme.UKTube.BottomSheet</item>
+    </style>
+
+    <style name="Theme.UKTube.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.UKTube.BottomSheet</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="android:navigationBarColor">@color/bg_sheet</item>
+    </style>
+
+    <style name="Widget.UKTube.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="android:background">@drawable/bg_bottom_sheet</item>
+        <item name="shapeAppearanceOverlay">@style/Shape.UKTube.Sheet</item>
+    </style>
+
+    <style name="Shape.UKTube.Sheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">28dp</item>
+        <item name="cornerSizeTopRight">28dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
     </style>
 </resources>

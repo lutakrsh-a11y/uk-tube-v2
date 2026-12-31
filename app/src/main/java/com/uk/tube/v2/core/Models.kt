@@ -11,16 +11,15 @@ data class VideoCard(
     val channel: String,
     val durationSec: Long,
     val views: Long,
-    val thumbnailUrl: String
-)
-
-data class QualityOption(
-    val label: String,
-    val height: Int,       // 0 = Auto Crisp, -1 = Audio Only
-    val videoUrl: String? = null,
-    val isH264: Boolean = false,
-    val fps: Int = 30
-)
+    val thumbnailUrl: String,
+    val lastPositionSec: Long = 0L,
+    val watchedAtMs: Long = 0L
+) {
+    val progressPercent: Int
+        get() = if (durationSec > 0 && lastPositionSec > 0) {
+            ((lastPositionSec * 100L) / durationSec).toInt().coerceIn(3, 100)
+        } else 0
+}
 
 data class SponsorSegment(
     val startMs: Long,
@@ -92,7 +91,7 @@ object LocalStore {
             current.removeAt(idx)
             false
         } else {
-            current.add(0, card)
+            current.add(0, card.copy(watchedAtMs = System.currentTimeMillis()))
             true
         }
         writeList(context, KEY_HEARTS, current.take(200))
@@ -101,9 +100,41 @@ object LocalStore {
 
     fun addHistory(context: Context, card: VideoCard) {
         val current = getHistory(context).toMutableList()
+        val prev = current.firstOrNull { it.videoId == card.videoId }
         current.removeAll { it.videoId == card.videoId }
-        current.add(0, card)
-        writeList(context, KEY_HISTORY, current.take(100))
+        current.add(
+            0,
+            card.copy(
+                lastPositionSec = maxOf(card.lastPositionSec, prev?.lastPositionSec ?: 0L),
+                watchedAtMs = System.currentTimeMillis()
+            )
+        )
+        writeList(context, KEY_HISTORY, current.take(150))
+    }
+
+    fun updateHistoryProgress(context: Context, videoId: String, positionSec: Long, durationSec: Long) {
+        if (videoId.isBlank() || positionSec < 2) return
+        val current = getHistory(context).toMutableList()
+        val idx = current.indexOfFirst { it.videoId == videoId }
+        if (idx >= 0) {
+            val item = current[idx]
+            val finalDur = if (durationSec > 0) durationSec else item.durationSec
+            current[idx] = item.copy(
+                durationSec = finalDur,
+                lastPositionSec = positionSec.coerceAtMost(if (finalDur > 0) finalDur else positionSec)
+            )
+            writeList(context, KEY_HISTORY, current)
+        }
+    }
+
+    fun removeHistoryItem(context: Context, videoId: String) {
+        val current = getHistory(context).toMutableList()
+        current.removeAll { it.videoId == videoId }
+        writeList(context, KEY_HISTORY, current)
+    }
+
+    fun clearHistory(context: Context) {
+        writeList(context, KEY_HISTORY, emptyList())
     }
 
     private fun readList(context: Context, key: String): List<VideoCard> {
@@ -121,7 +152,9 @@ object LocalStore {
                             channel = o.optString("channel"),
                             durationSec = o.optLong("dur"),
                             views = o.optLong("views"),
-                            thumbnailUrl = o.optString("thumb")
+                            thumbnailUrl = o.optString("thumb"),
+                            lastPositionSec = o.optLong("pos", 0L),
+                            watchedAtMs = o.optLong("ts", 0L)
                         )
                     )
                 }
@@ -143,6 +176,8 @@ object LocalStore {
                     .put("dur", c.durationSec)
                     .put("views", c.views)
                     .put("thumb", c.thumbnailUrl)
+                    .put("pos", c.lastPositionSec)
+                    .put("ts", c.watchedAtMs)
             )
         }
         context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString(key, arr.toString()).apply()
