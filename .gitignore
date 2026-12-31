@@ -1,0 +1,11 @@
+.gradle/
+build/
+app/build/
+app/src/main/jniLibs/
+rust_core/target/
+*.apk
+*.jks
+*.keystore
+*.p12
+local.properties
+.DS_Store

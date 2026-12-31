@@ -1,0 +1,12 @@
+<resources>
+    <color name="bg_dark">#0D0D12</color>
+    <color name="surface_dark">#16161F</color>
+    <color name="card_dark">#1E1E2A</color>
+    <color name="accent_red">#FF2D2D</color>
+    <color name="accent_blue">#0A84FF</color>
+    <color name="accent_green">#30D158</color>
+    <color name="accent_orange">#FF9F0A</color>
+    <color name="text_primary">#F5F5F7</color>
+    <color name="text_secondary">#9B9BAA</color>
+    <color name="stroke_subtle">#26FFFFFF</color>
+</resources>

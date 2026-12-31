@@ -1,0 +1,96 @@
+name: Build UK Tube v2 Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK & NDK r26d
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;26.3.11579264'
+
+      - name: Setup Rust + aarch64-linux-android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust_core
+
+      - name: Run Rust core unit tests (strict whitelist verification)
+        working-directory: rust_core
+        run: cargo test --locked || cargo test
+
+      - name: Cross-compile libuktube_core.so (arm64-v8a, stripped)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.3.11579264
+        run: |
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android26-clang"
+          export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
+          cd rust_core
+          cargo rustc --lib --crate-type cdylib --features android --target aarch64-linux-android --release
+          mkdir -p ../app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/libuktube_core.so ../app/src/main/jniLibs/arm64-v8a/
+          "$NDK_BIN/llvm-strip" --strip-unneeded ../app/src/main/jniLibs/arm64-v8a/libuktube_core.so || true
+          ls -lh ../app/src/main/jniLibs/arm64-v8a/libuktube_core.so
+
+      - name: Setup Gradle 8.12
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+
+      - name: Generate ephemeral release signing keystore (never committed)
+        run: |
+          KS="$RUNNER_TEMP/uktube-v2.p12"
+          PASS="$(openssl rand -hex 16)"
+          keytool -genkeypair -v \
+            -keystore "$KS" \
+            -storetype PKCS12 \
+            -alias uktube_v2 \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PASS" -keypass "$PASS" \
+            -dname "CN=UK Tube v2, O=UK, C=IN"
+          echo "UK_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+          echo "UK_STORE_PASS=$PASS" >> "$GITHUB_ENV"
+          echo "UK_KEY_ALIAS=uktube_v2" >> "$GITHUB_ENV"
+          echo "UK_KEY_PASS=$PASS" >> "$GITHUB_ENV"
+
+      - name: Build release APK (R8 shrunk, arm64-v8a)
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk UK-Tube-v2.0-arm64.apk
+          ls -lh UK-Tube-v2.0-arm64.apk
+          sha256sum UK-Tube-v2.0-arm64.apk
+
+      - name: Verify APK signature & contents
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$APKSIGNER" verify --verbose UK-Tube-v2.0-arm64.apk
+          unzip -l UK-Tube-v2.0-arm64.apk | grep -E "libuktube_core\.so|classes" || true
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UK-Tube-v2.0-arm64
+          path: UK-Tube-v2.0-arm64.apk
+          retention-days: 30

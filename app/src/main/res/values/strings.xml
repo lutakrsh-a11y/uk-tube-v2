@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">UK Tube</string>
+    <string name="search_hint">Search study videos (Physics, Maths, Chem…)</string>
+    <string name="empty_home_title">Strict Study-Only Mode</string>
+    <string name="empty_home_sub">Zero ads • Zero Shorts • Zero buffering. Search a study topic to start watching in crisp quality.</string>
+</resources>
